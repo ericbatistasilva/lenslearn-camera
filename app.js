@@ -1,8 +1,8 @@
 const POLLINATIONS_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
 const POLLINATIONS_MODELS = [
+  'openai/gpt-6-luna',
   'deepseek/deepseek-v4.1-flash',
   'z-ai/glm-5.3-flash',
-  'minimax/minimax-m3.1-flash',
   'openai/gpt-5.4-nano'
 ];
 let activeModel = POLLINATIONS_MODELS[0];
