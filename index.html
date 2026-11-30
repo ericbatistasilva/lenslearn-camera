@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#090d16" />
+    <title>LensLearn — Point Your Camera &amp; Learn</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.20/dist/connect.js"></script>
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <div>
+            <h1>LensLearn</h1>
+            <p id="subtitle-text">Point &amp; learn with AI</p>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button id="lang-toggle-btn" type="button" class="pill-btn" title="Switch language">🇺🇸 EN</button>
+          <button id="history-toggle-btn" type="button" class="pill-btn">🗂️ <span id="history-btn-label">Journal</span></button>
+          <div class="polli-wrap">
+            <polli-connect id="polli-connect-btn" budget="5" expiry="7" models="openai/gpt-5.4-nano"></polli-connect>
+          </div>
+        </div>
+      </header>
+
+      <!-- Camera / Preview Viewport -->
+      <main class="viewport-wrap">
+        <video id="camera-video" class="media-layer" autoplay playsinline muted></video>
+        <img id="captured-preview" class="media-layer hidden" alt="Captured scene preview" />
+        <canvas id="capture-canvas" class="hidden"></canvas>
+
+        <!-- Reticle Overlay -->
+        <div id="reticle" class="reticle" aria-hidden="true">
+          <span class="corner tl"></span>
+          <span class="corner tr"></span>
+          <span class="corner bl"></span>
+          <span class="corner br"></span>
+        </div>
+
+        <!-- Camera Fallback / Start Prompt -->
+        <div id="camera-placeholder" class="camera-placeholder">
+          <div class="placeholder-card">
+            <div class="placeholder-icon">📷</div>
+            <h2 id="placeholder-title">Ready to explore the world</h2>
+            <p id="placeholder-desc">
+              Allow camera access or upload any photo to identify plants, rocks, landmarks, gadgets, or text in seconds.
+            </p>
+            <div class="placeholder-actions">
+              <button id="enable-camera-btn" type="button" class="primary-btn">Enable Camera</button>
+              <label for="file-upload-input" class="secondary-btn upload-label" id="upload-label-start">Upload Photo</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Status Pill -->
+        <div id="auth-banner" class="auth-banner disconnected">
+          <span id="auth-banner-text">Connect your Pollinations account at the top right to analyze scenes.</span>
+        </div>
+      </main>
+
+      <!-- Bottom Controls -->
+      <section class="controls-dock">
+        <!-- Lens Modes -->
+        <div class="lens-strip" role="tablist" aria-label="Learning lens mode">
+          <button type="button" class="lens-chip active" data-lens="general">🌍 <span data-i18n="lensGeneral">Explore All</span></button>
+          <button type="button" class="lens-chip" data-lens="nature">🪨 <span data-i18n="lensNature">Nature &amp; Geology</span></button>
+          <button type="button" class="lens-chip" data-lens="science">⚙️ <span data-i18n="lensScience">How It Works</span></button>
+          <button type="button" class="lens-chip" data-lens="history">🏛️ <span data-i18n="lensHistory">History &amp; Culture</span></button>
+          <button type="button" class="lens-chip" data-lens="translate">🗣️ <span data-i18n="lensTranslate">Read &amp; Translate</span></button>
+        </div>
+
+        <!-- Optional Prompt Input -->
+        <div class="prompt-row">
+          <input
+            id="custom-question-input"
+            type="text"
+            maxlength="160"
+            placeholder="Optional: ask something specific about what you see..."
+          />
+        </div>
+
+        <!-- Capture Bar -->
+        <div class="capture-bar">
+          <label for="file-upload-input" class="circle-btn" title="Upload photo" aria-label="Upload photo">🖼️</label>
+          <input id="file-upload-input" type="file" accept="image/*" capture="environment" class="hidden" />
+
+          <button id="shutter-btn" type="button" class="shutter-btn" aria-label="Capture and learn">
+            <span class="shutter-inner"></span>
+          </button>
+
+          <button id="flip-camera-btn" type="button" class="circle-btn" title="Switch camera" aria-label="Switch camera">🔄</button>
+        </div>
+
+        <!-- Pollinations Credit Badge -->
+        <footer class="credit-footer">
+          <a href="https://pollinations.ai" target="_blank" rel="noopener noreferrer" class="badge-link">
+            <img
+              src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg"
+              alt="Made with pollinations.ai"
+              height="22"
+            />
+          </a>
+          <span class="credit-note">
+            Powered by <a href="https://pollinations.ai" target="_blank" rel="noopener noreferrer">pollinations.ai</a> (<code>openai/gpt-5.4-nano</code>)
+          </span>
+        </footer>
+      </section>
+
+      <!-- Result Sheet -->
+      <aside id="result-sheet" class="sheet hidden" aria-live="polite">
+        <div class="sheet-header">
+          <div class="sheet-title-wrap">
+            <span id="result-lens-tag" class="result-tag">🌍 Explore All</span>
+            <h2 id="result-title">Analyzing scene...</h2>
+          </div>
+          <div class="sheet-header-actions">
+            <button id="speak-btn" type="button" class="icon-btn" title="Listen aloud">🔊</button>
+            <button id="retake-btn" type="button" class="icon-btn" title="New photo">✕</button>
+          </div>
+        </div>
+
+        <div id="result-body" class="result-body">
+          <div class="loading-pulse">Looking closely at your image...</div>
+        </div>
+
+        <div id="followup-wrap" class="followup-wrap hidden">
+          <div class="followup-chips">
+            <button type="button" class="mini-chip" data-followup="fun">✨ Fun fact</button>
+            <button type="button" class="mini-chip" data-followup="origin">🧭 Where does it come from?</button>
+            <button type="button" class="mini-chip" data-followup="simple">👶 Explain simply</button>
+          </div>
+          <div class="followup-form">
+            <input id="followup-input" type="text" maxlength="140" placeholder="Ask a follow-up question..." />
+            <button id="followup-send-btn" type="button" class="primary-btn small">Ask</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Discovery Journal Drawer -->
+      <aside id="history-sheet" class="sheet hidden">
+        <div class="sheet-header">
+          <h2 id="journal-heading">Discovery Journal</h2>
+          <div class="sheet-header-actions">
+            <button id="clear-history-btn" type="button" class="icon-btn" title="Clear journal">🗑️</button>
+            <button id="close-history-btn" type="button" class="icon-btn" title="Close">✕</button>
+          </div>
+        </div>
+        <div id="history-list" class="history-list"></div>
+      </aside>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
