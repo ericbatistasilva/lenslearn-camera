@@ -1,5 +1,11 @@
 const POLLINATIONS_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
-const POLLINATIONS_MODEL = 'openai/gpt-5.4-nano';
+const POLLINATIONS_MODELS = [
+  'deepseek/deepseek-v4.1-flash',
+  'z-ai/glm-5.3-flash',
+  'minimax/minimax-m3.1-flash',
+  'openai/gpt-5.4-nano'
+];
+let activeModel = POLLINATIONS_MODELS[0];
 const HISTORY_KEY = 'lenslearn_journal_v1';
 
 const I18N = {
@@ -196,20 +202,34 @@ async function callPollinationsVision(messages) {
     throw new Error(I18N[currentLang].needConnect);
   }
 
-  const response = await fetch(POLLINATIONS_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`
-    },
-    body: JSON.stringify({
-      model: POLLINATIONS_MODEL,
-      max_tokens: 450,
-      messages
-    })
-  });
+  let lastError = 'Pollinations request failed.';
+  const candidates = [activeModel, ...POLLINATIONS_MODELS.filter((m) => m !== activeModel)];
 
-  if (!response.ok) {
+  for (const model of candidates) {
+    const response = await fetch(POLLINATIONS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 450,
+        messages
+      })
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      const content = data?.choices?.[0]?.message?.content?.trim();
+      if (content) {
+        activeModel = model;
+        return content;
+      }
+      lastError = 'Empty response from Pollinations.';
+      continue;
+    }
+
     let errMsg = `HTTP ${response.status}`;
     try {
       const errJson = await response.json();
@@ -217,15 +237,20 @@ async function callPollinationsVision(messages) {
     } catch {
       // keep HTTP error
     }
-    throw new Error(errMsg);
+    lastError = errMsg;
+
+    // Fallback to next vision model on paid-balance / quota / transient model errors
+    const shouldFallback =
+      response.status === 402 ||
+      response.status === 403 ||
+      response.status >= 500 ||
+      /paid balance|quest balance|model/i.test(errMsg);
+    if (!shouldFallback) {
+      throw new Error(errMsg);
+    }
   }
 
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content?.trim();
-  if (!content) {
-    throw new Error('Empty response from Pollinations.');
-  }
-  return content;
+  throw new Error(lastError);
 }
 
 function parseHeadlineAndBody(text) {

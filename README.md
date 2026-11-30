@@ -16,7 +16,7 @@
 ## 🤖 Pollinations.ai Integration
 
 - **Endpoint**: `POST https://gen.pollinations.ai/v1/chat/completions`
-- **Default Model**: `openai/gpt-5.4-nano` (multimodal vision + text)
+- **Default Model**: `deepseek/deepseek-v4.1-flash` (with automatic fallback to `z-ai/glm-5.3-flash`, `minimax/minimax-m3.1-flash`, and `openai/gpt-5.4-nano`)
 - **Authentication**: Official `<polli-connect>` BYOP flow
 
 ## 🚀 Running Locally
