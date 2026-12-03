@@ -7,6 +7,7 @@ const POLLINATIONS_MODELS = [
 ];
 let activeModel = POLLINATIONS_MODELS[0];
 const HISTORY_KEY = 'lenslearn_journal_v1';
+const LANG_KEY = 'lenslearn_lang_v1';
 
 const I18N = {
   en: {
@@ -24,6 +25,9 @@ const I18N = {
     lensScience: 'How It Works',
     lensHistory: 'History & Culture',
     lensTranslate: 'Read & Translate',
+    chipFun: 'Fun fact',
+    chipOrigin: 'Where does it come from?',
+    chipSimple: 'Explain simply',
     customPlaceholder: 'Optional: ask something specific about what you see...',
     followupPlaceholder: 'Ask a follow-up question...',
     askBtn: 'Ask',
@@ -31,7 +35,12 @@ const I18N = {
     lookingClosely: 'Looking closely at your image...',
     needConnect: 'Please click "Connect" in the top-right corner first so LensLearn can analyze your photo using your Pollinations balance.',
     needPhoto: 'Enable your camera or upload a photo first!',
-    emptyJournal: 'No discoveries yet. Snap a photo to build your learning journal!'
+    emptyJournal: 'No discoveries yet. Snap a photo to build your learning journal!',
+    copyTitle: 'Copy discovery',
+    copiedTitle: 'Copied!',
+    speakTitle: 'Listen aloud',
+    stopSpeakTitle: 'Stop audio',
+    retakeTitle: 'New photo'
   },
   pt: {
     subtitle: 'Aponte e aprenda com IA',
@@ -48,6 +57,9 @@ const I18N = {
     lensScience: 'Como Funciona',
     lensHistory: 'História & Cultura',
     lensTranslate: 'Ler & Traduzir',
+    chipFun: 'Curiosidade',
+    chipOrigin: 'Qual a origem?',
+    chipSimple: 'Explique simples',
     customPlaceholder: 'Opcional: pergunte algo específico sobre a cena...',
     followupPlaceholder: 'Faça uma pergunta de acompanhamento...',
     askBtn: 'Perguntar',
@@ -55,7 +67,12 @@ const I18N = {
     lookingClosely: 'Observando a imagem com atenção...',
     needConnect: 'Clique em "Connect" no canto superior direito primeiro para analisar com seu saldo Pollinations.',
     needPhoto: 'Ative a câmera ou envie uma foto primeiro!',
-    emptyJournal: 'Nenhuma descoberta ainda. Tire uma foto para montar seu diário!'
+    emptyJournal: 'Nenhuma descoberta ainda. Tire uma foto para montar seu diário!',
+    copyTitle: 'Copiar descoberta',
+    copiedTitle: 'Copiado!',
+    speakTitle: 'Ouvir em voz alta',
+    stopSpeakTitle: 'Parar áudio',
+    retakeTitle: 'Nova foto'
   }
 };
 
@@ -72,12 +89,24 @@ const LENS_PROMPTS = {
     'Read any visible text, sign, label, or symbol in the image. Transcribe it, translate it if needed, and explain its meaning or purpose.'
 };
 
-let currentLang = 'en';
+function detectInitialLang() {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    if (saved === 'en' || saved === 'pt') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  const navLang = (navigator.language || '').toLowerCase();
+  return navLang.startsWith('pt') ? 'pt' : 'en';
+}
+
+let currentLang = detectInitialLang();
 let activeLens = 'general';
 let currentStream = null;
 let facingMode = 'environment';
 let lastCapturedDataUrl = null;
 let lastAnswerText = '';
+let isSpeaking = false;
 let conversationHistory = [];
 
 const videoEl = document.getElementById('camera-video');
@@ -96,11 +125,86 @@ const followupWrapEl = document.getElementById('followup-wrap');
 const followupInputEl = document.getElementById('followup-input');
 const historySheetEl = document.getElementById('history-sheet');
 const historyListEl = document.getElementById('history-list');
+const copyBtnEl = document.getElementById('copy-btn');
+const speakBtnEl = document.getElementById('speak-btn');
+const retakeBtnEl = document.getElementById('retake-btn');
+const activeModelLabelEl = document.getElementById('active-model-label');
 
 function getPolliApiKey() {
   return polliConnectEl && typeof polliConnectEl.apiKey === 'string' && polliConnectEl.apiKey.trim()
     ? polliConnectEl.apiKey.trim()
     : null;
+}
+
+function getLensLabel(lensKey) {
+  const chip = document.querySelector(`.lens-chip[data-lens="${lensKey}"]`);
+  return chip ? chip.textContent.trim() : lensKey;
+}
+
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatInlineMarkdown(escapedLine) {
+  return escapedLine
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
+function renderFormattedMarkdown(targetEl, markdownText) {
+  const lines = String(markdownText || '').split('\n');
+  const htmlParts = [];
+  let inList = false;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (inList) {
+        htmlParts.push('</ul>');
+        inList = false;
+      }
+      continue;
+    }
+
+    const bulletMatch = line.match(/^[-*•]\s+(.*)$/);
+    if (bulletMatch) {
+      if (!inList) {
+        htmlParts.push('<ul>');
+        inList = true;
+      }
+      htmlParts.push(`<li>${formatInlineMarkdown(escapeHtml(bulletMatch[1]))}</li>`);
+    } else {
+      if (inList) {
+        htmlParts.push('</ul>');
+        inList = false;
+      }
+      htmlParts.push(`<p>${formatInlineMarkdown(escapeHtml(line))}</p>`);
+    }
+  }
+
+  if (inList) {
+    htmlParts.push('</ul>');
+  }
+
+  targetEl.innerHTML = htmlParts.join('');
+}
+
+function stopSpeaking() {
+  if (window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+  }
+  isSpeaking = false;
+  if (speakBtnEl) {
+    speakBtnEl.textContent = '🔊';
+    speakBtnEl.classList.remove('active');
+    speakBtnEl.title = I18N[currentLang].speakTitle;
+  }
 }
 
 function updateAuthUI() {
@@ -114,6 +218,7 @@ function updateAuthUI() {
 
 function applyLanguage() {
   const t = I18N[currentLang];
+  document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : 'en';
   document.getElementById('subtitle-text').textContent = t.subtitle;
   document.getElementById('history-btn-label').textContent = t.journal;
   document.getElementById('placeholder-title').textContent = t.placeholderTitle;
@@ -125,6 +230,9 @@ function applyLanguage() {
   document.getElementById('followup-send-btn').textContent = t.askBtn;
   document.getElementById('journal-heading').textContent = t.journal;
   document.getElementById('lang-toggle-btn').textContent = currentLang === 'en' ? '🇺🇸 EN' : '🇧🇷 PT';
+  copyBtnEl.title = t.copyTitle;
+  speakBtnEl.title = isSpeaking ? t.stopSpeakTitle : t.speakTitle;
+  retakeBtnEl.title = t.retakeTitle;
 
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
@@ -224,6 +332,9 @@ async function callPollinationsVision(messages) {
       const content = data?.choices?.[0]?.message?.content?.trim();
       if (content) {
         activeModel = model;
+        if (activeModelLabelEl) {
+          activeModelLabelEl.textContent = activeModel;
+        }
         return content;
       }
       lastError = 'Empty response from Pollinations.';
@@ -281,6 +392,19 @@ function saveToJournal(imageDataUrl, title, text, lens) {
   }
 }
 
+function formatJournalDate(isoDate) {
+  if (!isoDate) return '';
+  try {
+    const locale = currentLang === 'pt' ? 'pt-BR' : 'en-US';
+    return new Date(isoDate).toLocaleDateString(locale, {
+      month: 'short',
+      day: 'numeric'
+    });
+  } catch {
+    return '';
+  }
+}
+
 function renderJournal() {
   historyListEl.innerHTML = '';
   let list = [];
@@ -308,26 +432,57 @@ function renderJournal() {
 
     const info = document.createElement('div');
     info.className = 'history-card-info';
+
+    const meta = document.createElement('div');
+    meta.className = 'history-card-meta';
+    const lensSpan = document.createElement('span');
+    lensSpan.textContent = getLensLabel(item.lens || 'general');
+    const dateSpan = document.createElement('span');
+    dateSpan.className = 'history-card-date';
+    dateSpan.textContent = formatJournalDate(item.createdAt);
+    meta.appendChild(lensSpan);
+    meta.appendChild(dateSpan);
+
     const strong = document.createElement('strong');
     strong.textContent = item.title;
     const p = document.createElement('p');
     p.textContent = item.text;
 
+    info.appendChild(meta);
     info.appendChild(strong);
     info.appendChild(p);
     btn.appendChild(img);
     btn.appendChild(info);
 
     btn.addEventListener('click', () => {
+      stopSpeaking();
       historySheetEl.classList.add('hidden');
+      const itemLens = item.lens || 'general';
       lastCapturedDataUrl = item.imageDataUrl;
       previewEl.src = item.imageDataUrl;
       previewEl.classList.remove('hidden');
       placeholderEl.classList.add('hidden');
+      resultLensTagEl.textContent = getLensLabel(itemLens);
       resultTitleEl.textContent = item.title;
       resultBodyEl.classList.remove('error');
-      resultBodyEl.textContent = item.text;
-      lastAnswerText = item.text;
+      renderFormattedMarkdown(resultBodyEl, item.text);
+      lastAnswerText = `${item.title}. ${item.text}`;
+
+      // Restore conversation context so follow-up questions work on saved discoveries
+      conversationHistory = [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: LENS_PROMPTS[itemLens] || LENS_PROMPTS.general },
+            { type: 'image_url', image_url: { url: item.imageDataUrl } }
+          ]
+        },
+        {
+          role: 'assistant',
+          content: `${item.title}\n${item.text}`
+        }
+      ];
+
       followupWrapEl.classList.remove('hidden');
       resultSheetEl.classList.remove('hidden');
     });
@@ -337,9 +492,9 @@ function renderJournal() {
 }
 
 async function analyzeScene(imageDataUrl) {
+  stopSpeaking();
   const t = I18N[currentLang];
-  const lensChip = document.querySelector(`.lens-chip[data-lens="${activeLens}"]`);
-  resultLensTagEl.textContent = lensChip ? lensChip.textContent.trim() : activeLens;
+  resultLensTagEl.textContent = getLensLabel(activeLens);
   resultTitleEl.textContent = t.analyzing;
   resultBodyEl.classList.remove('error');
   resultBodyEl.innerHTML = `<div class="loading-pulse">${t.lookingClosely}</div>`;
@@ -375,7 +530,7 @@ async function analyzeScene(imageDataUrl) {
     conversationHistory.push({ role: 'assistant', content: reply });
     const parsed = parseHeadlineAndBody(reply);
     resultTitleEl.textContent = parsed.title;
-    resultBodyEl.textContent = parsed.body;
+    renderFormattedMarkdown(resultBodyEl, parsed.body);
     lastAnswerText = `${parsed.title}. ${parsed.body}`;
     followupWrapEl.classList.remove('hidden');
     saveToJournal(imageDataUrl, parsed.title, parsed.body, activeLens);
@@ -390,6 +545,7 @@ async function askFollowUp(question) {
   const q = question.trim();
   if (!q || conversationHistory.length === 0) return;
 
+  stopSpeaking();
   const langInstruction = currentLang === 'pt' ? 'Respond in Brazilian Portuguese.' : 'Respond in English.';
   conversationHistory.push({ role: 'user', content: `${q} (${langInstruction})` });
 
@@ -399,13 +555,28 @@ async function askFollowUp(question) {
   try {
     const reply = await callPollinationsVision(conversationHistory);
     conversationHistory.push({ role: 'assistant', content: reply });
-    resultBodyEl.textContent = reply;
+    renderFormattedMarkdown(resultBodyEl, reply);
     lastAnswerText = reply;
     followupInputEl.value = '';
   } catch (err) {
     resultBodyEl.classList.add('error');
     resultBodyEl.textContent = err instanceof Error ? err.message : String(err);
   }
+}
+
+function triggerCapture() {
+  const frame = captureFromVideo() || lastCapturedDataUrl;
+  if (!frame) {
+    resultTitleEl.textContent = 'LensLearn';
+    resultBodyEl.classList.add('error');
+    resultBodyEl.textContent = I18N[currentLang].needPhoto;
+    resultSheetEl.classList.remove('hidden');
+    return;
+  }
+  lastCapturedDataUrl = frame;
+  previewEl.src = frame;
+  previewEl.classList.remove('hidden');
+  void analyzeScene(frame);
 }
 
 // Event Listeners
@@ -435,23 +606,17 @@ document.getElementById('file-upload-input').addEventListener('change', async (e
   e.target.value = '';
 });
 
-document.getElementById('shutter-btn').addEventListener('click', () => {
-  const frame = captureFromVideo() || lastCapturedDataUrl;
-  if (!frame) {
-    resultTitleEl.textContent = 'LensLearn';
-    resultBodyEl.classList.add('error');
-    resultBodyEl.textContent = I18N[currentLang].needPhoto;
-    resultSheetEl.classList.remove('hidden');
-    return;
+document.getElementById('shutter-btn').addEventListener('click', triggerCapture);
+
+customInputEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    triggerCapture();
   }
-  lastCapturedDataUrl = frame;
-  previewEl.src = frame;
-  previewEl.classList.remove('hidden');
-  void analyzeScene(frame);
 });
 
-document.getElementById('retake-btn').addEventListener('click', () => {
-  window.speechSynthesis?.cancel();
+retakeBtnEl.addEventListener('click', () => {
+  stopSpeaking();
   resultSheetEl.classList.add('hidden');
   if (currentStream) {
     previewEl.classList.add('hidden');
@@ -459,11 +624,38 @@ document.getElementById('retake-btn').addEventListener('click', () => {
   }
 });
 
-document.getElementById('speak-btn').addEventListener('click', () => {
+copyBtnEl.addEventListener('click', async () => {
+  if (!lastAnswerText) return;
+  try {
+    await navigator.clipboard.writeText(lastAnswerText);
+    copyBtnEl.textContent = '✓';
+    copyBtnEl.classList.add('active');
+    copyBtnEl.title = I18N[currentLang].copiedTitle;
+    window.setTimeout(() => {
+      copyBtnEl.textContent = '📋';
+      copyBtnEl.classList.remove('active');
+      copyBtnEl.title = I18N[currentLang].copyTitle;
+    }, 1600);
+  } catch {
+    // clipboard unavailable
+  }
+});
+
+speakBtnEl.addEventListener('click', () => {
   if (!window.speechSynthesis || !lastAnswerText) return;
+  if (isSpeaking) {
+    stopSpeaking();
+    return;
+  }
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(lastAnswerText);
   utter.lang = currentLang === 'pt' ? 'pt-BR' : 'en-US';
+  utter.onend = stopSpeaking;
+  utter.onerror = stopSpeaking;
+  isSpeaking = true;
+  speakBtnEl.textContent = '⏹️';
+  speakBtnEl.classList.add('active');
+  speakBtnEl.title = I18N[currentLang].stopSpeakTitle;
   window.speechSynthesis.speak(utter);
 });
 
@@ -500,7 +692,15 @@ followupInputEl.addEventListener('keydown', (e) => {
 
 document.getElementById('lang-toggle-btn').addEventListener('click', () => {
   currentLang = currentLang === 'en' ? 'pt' : 'en';
+  try {
+    localStorage.setItem(LANG_KEY, currentLang);
+  } catch {
+    // ignore storage errors
+  }
   applyLanguage();
+  if (!historySheetEl.classList.contains('hidden')) {
+    renderJournal();
+  }
 });
 
 document.getElementById('history-toggle-btn').addEventListener('click', () => {
@@ -515,6 +715,15 @@ document.getElementById('close-history-btn').addEventListener('click', () => {
 document.getElementById('clear-history-btn').addEventListener('click', () => {
   localStorage.removeItem(HISTORY_KEY);
   renderJournal();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!historySheetEl.classList.contains('hidden')) {
+    historySheetEl.classList.add('hidden');
+  } else if (!resultSheetEl.classList.contains('hidden')) {
+    retakeBtnEl.click();
+  }
 });
 
 if (polliConnectEl) {

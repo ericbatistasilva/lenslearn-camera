@@ -106,7 +106,7 @@
             />
           </a>
           <span class="credit-note">
-            Powered by <a href="https://pollinations.ai" target="_blank" rel="noopener noreferrer">pollinations.ai</a> (<code>openai/gpt-6-luna</code>)
+            Powered by <a href="https://pollinations.ai" target="_blank" rel="noopener noreferrer">pollinations.ai</a> (<code id="active-model-label">openai/gpt-6-luna</code>)
           </span>
         </footer>
       </section>
@@ -119,8 +119,9 @@
             <h2 id="result-title">Analyzing scene...</h2>
           </div>
           <div class="sheet-header-actions">
-            <button id="speak-btn" type="button" class="icon-btn" title="Listen aloud">🔊</button>
-            <button id="retake-btn" type="button" class="icon-btn" title="New photo">✕</button>
+            <button id="copy-btn" type="button" class="icon-btn" title="Copy discovery" aria-label="Copy discovery">📋</button>
+            <button id="speak-btn" type="button" class="icon-btn" title="Listen aloud" aria-label="Listen aloud">🔊</button>
+            <button id="retake-btn" type="button" class="icon-btn" title="New photo" aria-label="New photo">✕</button>
           </div>
         </div>
 
@@ -130,9 +131,9 @@
 
         <div id="followup-wrap" class="followup-wrap hidden">
           <div class="followup-chips">
-            <button type="button" class="mini-chip" data-followup="fun">✨ Fun fact</button>
-            <button type="button" class="mini-chip" data-followup="origin">🧭 Where does it come from?</button>
-            <button type="button" class="mini-chip" data-followup="simple">👶 Explain simply</button>
+            <button type="button" class="mini-chip" data-followup="fun">✨ <span data-i18n="chipFun">Fun fact</span></button>
+            <button type="button" class="mini-chip" data-followup="origin">🧭 <span data-i18n="chipOrigin">Where does it come from?</span></button>
+            <button type="button" class="mini-chip" data-followup="simple">👶 <span data-i18n="chipSimple">Explain simply</span></button>
           </div>
           <div class="followup-form">
             <input id="followup-input" type="text" maxlength="140" placeholder="Ask a follow-up question..." />
@@ -146,8 +147,8 @@
         <div class="sheet-header">
           <h2 id="journal-heading">Discovery Journal</h2>
           <div class="sheet-header-actions">
-            <button id="clear-history-btn" type="button" class="icon-btn" title="Clear journal">🗑️</button>
-            <button id="close-history-btn" type="button" class="icon-btn" title="Close">✕</button>
+            <button id="clear-history-btn" type="button" class="icon-btn" title="Clear journal" aria-label="Clear journal">🗑️</button>
+            <button id="close-history-btn" type="button" class="icon-btn" title="Close" aria-label="Close">✕</button>
           </div>
         </div>
         <div id="history-list" class="history-list"></div>
